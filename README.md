@@ -18,6 +18,13 @@ an auditor can see exactly what was checked and when.
 | `access-key-age` | CC6.1 | every active access key was rotated within `--max-key-age-days` (default 90) |
 | `cloudtrail-enabled` | CC7.2 | at least one multi-region trail is logging with log file validation enabled |
 | `s3-encryption-public-access` | CC6.1, CC6.7 | every bucket has default encryption and Block Public Access (bucket or account level) |
+| `guardduty-enabled` | CC7.2 | GuardDuty has an enabled detector in every checked region |
+| `config-recording` | CC7.1 | an AWS Config recorder is recording (and not failing) in every checked region |
+| `ebs-default-encryption` | CC6.1 | EBS encryption by default is on in every checked region |
+
+Regional checks run in the home region (`--region`, default `us-east-1`) unless you pass
+`--regions eu-west-1,ap-south-1` or `--all-regions`. A region that can't be queried (for example
+access denied) counts as failing, with the error kept in the evidence.
 
 The criteria mappings are common starting points, not an audit opinion. Confirm them with your
 auditor.
@@ -26,8 +33,8 @@ auditor.
 
 ```bash
 pip install -e .
-soc2-evidence run --profile audit
-soc2-evidence run --json > results.json
+soc2-evidence run --profile audit --all-regions
+soc2-evidence run --regions eu-west-1,ap-south-1 --json > results.json
 ```
 
 `run` exits with status 1 when any check fails, so it can gate a pipeline.

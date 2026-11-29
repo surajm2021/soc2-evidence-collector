@@ -9,6 +9,7 @@ import boto3
 from soc2_evidence import __version__
 from soc2_evidence.bundle import write_bundle
 from soc2_evidence.checks import ALL_CHECKS
+from soc2_evidence.checks.regional import enabled_regions
 from soc2_evidence.models import CheckResult, Context, Status
 
 
@@ -39,7 +40,12 @@ def render_table(results: list[CheckResult]) -> str:
 
 def _common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--profile", help="AWS named profile")
-    p.add_argument("--region", default="us-east-1", help="region for global APIs")
+    p.add_argument("--region", default="us-east-1", help="home region (used for global APIs)")
+    where = p.add_mutually_exclusive_group()
+    where.add_argument("--regions", help="comma-separated regions for regional checks")
+    where.add_argument(
+        "--all-regions", action="store_true", help="run regional checks in every enabled region"
+    )
     p.add_argument("--check", action="append", choices=sorted(ALL_CHECKS))
     p.add_argument(
         "--max-key-age-days",
@@ -66,16 +72,25 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def resolve_regions(args, session) -> tuple[str, ...]:
+    """Regions for regional checks: --all-regions, --regions, else the home region."""
+    if args.all_regions:
+        return enabled_regions(session)
+    if args.regions:
+        return tuple(r.strip() for r in args.regions.split(",") if r.strip())
+    return (args.region,)
+
+
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     session = boto3.Session(profile_name=args.profile, region_name=args.region)
-    ctx = Context(regions=(args.region,), max_key_age_days=args.max_key_age_days)
+    ctx = Context(regions=resolve_regions(args, session), max_key_age_days=args.max_key_age_days)
     results = run_checks(session, args.check or sorted(ALL_CHECKS), ctx)
     all_passed = all(r.status == Status.PASS for r in results)
 
     if args.command == "collect":
         account_id = session.client("sts").get_caller_identity()["Account"]
-        bundle = write_bundle(results, args.out, account_id, args.region)
+        bundle = write_bundle(results, args.out, account_id, args.region, regions=ctx.regions)
         print(render_table(results))
         print(f"\nevidence written to {bundle}")
         return 1 if args.strict and not all_passed else 0

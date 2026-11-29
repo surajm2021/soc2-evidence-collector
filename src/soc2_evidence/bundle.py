@@ -14,6 +14,7 @@ def write_bundle(
     account_id: str,
     region: str,
     now: datetime | None = None,
+    regions: tuple[str, ...] | None = None,
 ) -> Path:
     """Create <out_dir>/<account>/<YYYY-MM-DD>/ with one JSON file per check.
 
@@ -31,6 +32,7 @@ def write_bundle(
     metadata = {
         "account_id": account_id,
         "region": region,
+        "regions_checked": list(regions or (region,)),
         "collected_at": now.isoformat(timespec="seconds"),
         "tool": "soc2-evidence-collector",
         "tool_version": __version__,
