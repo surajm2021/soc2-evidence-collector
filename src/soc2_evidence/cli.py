@@ -53,6 +53,12 @@ def _common(p: argparse.ArgumentParser) -> None:
         default=Context.max_key_age_days,
         help="access keys older than this fail access-key-age (default: %(default)s)",
     )
+    p.add_argument(
+        "--min-backup-days",
+        type=int,
+        default=Context.min_backup_retention_days,
+        help="RDS backup retention below this fails rds-encryption-backups (default: %(default)s)",
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -84,7 +90,11 @@ def resolve_regions(args, session) -> tuple[str, ...]:
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     session = boto3.Session(profile_name=args.profile, region_name=args.region)
-    ctx = Context(regions=resolve_regions(args, session), max_key_age_days=args.max_key_age_days)
+    ctx = Context(
+        regions=resolve_regions(args, session),
+        max_key_age_days=args.max_key_age_days,
+        min_backup_retention_days=args.min_backup_days,
+    )
     results = run_checks(session, args.check or sorted(ALL_CHECKS), ctx)
     all_passed = all(r.status == Status.PASS for r in results)
 

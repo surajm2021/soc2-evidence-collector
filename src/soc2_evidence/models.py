@@ -37,4 +37,5 @@ class Context:
 
     regions: tuple[str, ...] = ("us-east-1",)
     max_key_age_days: int = 90
+    min_backup_retention_days: int = 7
     now: datetime | None = None

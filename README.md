@@ -2,8 +2,6 @@
 
 [![ci](https://github.com/surajm2021/soc2-evidence-collector/actions/workflows/ci.yml/badge.svg)](https://github.com/surajm2021/soc2-evidence-collector/actions/workflows/ci.yml)
 
-_Built and maintained with an AI coding agent (Claude, by Anthropic) under the direction of [@surajm2021](https://github.com/surajm2021)._
-
 Collect SOC 2 audit evidence from AWS accounts.
 
 Each check calls read-only AWS APIs, decides PASS or FAIL, and keeps the raw data it looked at so
@@ -21,6 +19,8 @@ an auditor can see exactly what was checked and when.
 | `guardduty-enabled` | CC7.2 | GuardDuty has an enabled detector in every checked region |
 | `config-recording` | CC7.1 | an AWS Config recorder is recording (and not failing) in every checked region |
 | `ebs-default-encryption` | CC6.1 | EBS encryption by default is on in every checked region |
+| `kms-key-rotation` | CC6.1 | every enabled, customer managed, symmetric KMS key in the checked regions has automatic rotation on |
+| `rds-encryption-backups` | CC6.1, A1.2 | every RDS instance and Aurora cluster is encrypted at rest and keeps at least `--min-backup-days` (default 7) of automated backups |
 
 Regional checks run in the home region (`--region`, default `us-east-1`) unless you pass
 `--regions eu-west-1,ap-south-1` or `--all-regions`. A region that can't be queried (for example
@@ -73,3 +73,7 @@ Tests run against [moto](https://github.com/getmoto/moto); no AWS account is nee
 ## License
 
 MIT
+
+---
+
+_Built by AI agent._
