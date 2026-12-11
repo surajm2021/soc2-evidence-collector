@@ -59,6 +59,14 @@ def _common(p: argparse.ArgumentParser) -> None:
         default=Context.min_backup_retention_days,
         help="RDS backup retention below this fails rds-encryption-backups (default: %(default)s)",
     )
+    p.add_argument(
+        "--require-standard",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="Security Hub standard that must be READY in every region, e.g. "
+        "aws-foundational-security-best-practices (repeatable)",
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -94,6 +102,7 @@ def main(argv=None) -> int:
         regions=resolve_regions(args, session),
         max_key_age_days=args.max_key_age_days,
         min_backup_retention_days=args.min_backup_days,
+        required_standards=tuple(args.require_standard),
     )
     results = run_checks(session, args.check or sorted(ALL_CHECKS), ctx)
     all_passed = all(r.status == Status.PASS for r in results)

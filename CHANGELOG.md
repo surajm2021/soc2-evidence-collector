@@ -9,6 +9,10 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once i
 
 ### Added
 
+- `securityhub-standards` check (CC7.1): Security Hub enabled with at least one standard `READY` in
+  every checked region, and `--require-standard` (repeatable) to require specific standards such as
+  `aws-foundational-security-best-practices`. Regions where Security Hub isn't enabled fail with
+  that recorded in the evidence.
 - `kms-key-rotation` check (CC6.1): enabled, customer managed, symmetric KMS keys must have
   automatic rotation on.
 - `rds-encryption-backups` check (CC6.1, A1.2): RDS instances and Aurora clusters must be

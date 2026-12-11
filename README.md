@@ -27,8 +27,9 @@ FAIL   kms-key-rotation             CC6.1        1 of 6 customer managed KMS key
 PASS   rds-encryption-backups       CC6.1,A1.2   all 3 RDS databases pass
 PASS   root-account                 CC6.1        root has MFA and no access keys
 PASS   s3-encryption-public-access  CC6.1,CC6.7  all 22 buckets are encrypted and block public access
+PASS   securityhub-standards        CC7.1        Security Hub standards on in all 4 regions
 
-8 passed, 2 need attention
+9 passed, 2 need attention
 ```
 
 ---
@@ -53,7 +54,7 @@ PASS   s3-encryption-public-access  CC6.1,CC6.7  all 22 buckets are encrypted an
 
 ## Features
 
-- **Ten automated checks** across identity, logging, monitoring, encryption and backups, each
+- **Eleven automated checks** across identity, logging, monitoring, encryption and backups, each
   mapped to SOC 2 criteria (CC6.1, CC6.7, CC7.1, CC7.2, A1.2).
 - **Evidence, not just a verdict**: every result keeps the raw API data it was based on and the
   list of failing resources.
@@ -74,7 +75,7 @@ PASS   s3-encryption-public-access  CC6.1,CC6.7  all 22 buckets are encrypted an
 flowchart LR
     CLI["soc2-evidence run / collect"] --> CTX["Context<br/>regions, key age,<br/>backup retention"]
     CTX --> G["Global checks<br/>IAM, credential report,<br/>CloudTrail, S3"]
-    CTX --> R["Regional checks<br/>GuardDuty, Config, EBS,<br/>KMS, RDS"]
+    CTX --> R["Regional checks<br/>GuardDuty, Config, EBS,<br/>KMS, RDS, Security Hub"]
     G --> RES["CheckResult<br/>status, criteria, summary,<br/>failing resources, evidence"]
     R --> RES
     RES --> T["Console table<br/>or --json"]
@@ -101,6 +102,7 @@ flowchart LR
 | `s3-encryption-public-access` | CC6.1, CC6.7 | Every bucket has default encryption, and Block Public Access at bucket or account level | Per-bucket encryption and Block Public Access state |
 | `guardduty-enabled` | CC7.2 | GuardDuty has an enabled detector in every checked region | Detectors per region |
 | `config-recording` | CC7.1 | An AWS Config recorder is recording, without a failing last status, in every checked region | Recorder status per region |
+| `securityhub-standards` | CC7.1 | Security Hub is enabled and at least one security standard is `READY` in every checked region, including every standard named with `--require-standard` | Standards, versions and status per region, and any required standard that is missing |
 | `ebs-default-encryption` | CC6.1 | EBS encryption by default is on in every checked region | Setting per region |
 | `kms-key-rotation` | CC6.1 | Every enabled, customer managed, symmetric KMS key has automatic rotation on | Keys checked and their rotation status |
 | `rds-encryption-backups` | CC6.1, A1.2 | Every RDS instance and Aurora cluster is encrypted at rest and keeps at least `--min-backup-days` (default 7) of automated backups | Encryption and retention per database |
@@ -119,6 +121,11 @@ flowchart LR
   automatic rotation, so only enabled, customer managed, symmetric keys are checked.
 - **Aurora.** Aurora instances are covered through their cluster, which is where encryption and
   backup retention are configured.
+- **Security Hub standards.** A standard counts only when its subscription is `READY`; `PENDING`,
+  `INCOMPLETE` and `FAILED` standards are listed in the evidence but don't pass the region. Name
+  standards by the part of their ARN before the version, such as
+  `aws-foundational-security-best-practices`, `cis-aws-foundations-benchmark` or `pci-dss`. The
+  check confirms the standards are running; it doesn't yet summarise their failed controls.
 
 ## Trust Services Criteria mapping
 
@@ -126,7 +133,7 @@ flowchart LR
 |-----------|---------|--------|
 | **CC6.1** | Logical access security: restricting access to information assets, including authentication and encryption | `iam-console-mfa`, `root-account`, `access-key-age`, `s3-encryption-public-access`, `ebs-default-encryption`, `kms-key-rotation`, `rds-encryption-backups` |
 | **CC6.7** | Restricting the transmission, movement and removal of information | `s3-encryption-public-access` |
-| **CC7.1** | Detecting configuration changes that introduce vulnerabilities | `config-recording` |
+| **CC7.1** | Detecting configuration changes that introduce vulnerabilities | `config-recording`, `securityhub-standards` |
 | **CC7.2** | Monitoring system components for anomalies and security events | `cloudtrail-enabled`, `guardduty-enabled` |
 | **A1.2** | Backup and recovery infrastructure that supports availability commitments | `rds-encryption-backups` |
 
@@ -180,7 +187,8 @@ The collector only reads. A dedicated audit role needs:
         "kms:DescribeKey",
         "kms:GetKeyRotationStatus",
         "rds:DescribeDBInstances",
-        "rds:DescribeDBClusters"
+        "rds:DescribeDBClusters",
+        "securityhub:GetEnabledStandards"
       ],
       "Resource": "*"
     }
@@ -210,6 +218,7 @@ Two commands share the same options:
 | `--check` | all | Run only this check; repeatable |
 | `--max-key-age-days` | `90` | Maximum active access key age for `access-key-age` |
 | `--min-backup-days` | `7` | Minimum RDS automated backup retention for `rds-encryption-backups` |
+| `--require-standard` | | Security Hub standard that must be `READY` in every checked region, by name (for example `aws-foundational-security-best-practices`); repeatable |
 | `--json` | | `run` only: print raw results as JSON |
 | `--out` | `evidence` | `collect` only: output directory |
 | `--strict` | | `collect` only: exit 1 if any check is not PASS |
@@ -222,6 +231,11 @@ soc2-evidence run --profile audit
 
 # specific regions, tighter key rotation policy
 soc2-evidence run --regions eu-west-1,ap-south-1 --max-key-age-days 60
+
+# require AWS Foundational Security Best Practices and CIS in every enabled region
+soc2-evidence run --all-regions --check securityhub-standards \
+  --require-standard aws-foundational-security-best-practices \
+  --require-standard cis-aws-foundations-benchmark
 
 # only identity checks
 soc2-evidence run --check iam-console-mfa --check root-account --check access-key-age
@@ -253,7 +267,8 @@ evidence/
         ├── config-recording.json
         ├── ebs-default-encryption.json
         ├── kms-key-rotation.json
-        └── rds-encryption-backups.json
+        ├── rds-encryption-backups.json
+        └── securityhub-standards.json
 ```
 
 Running `collect` again on the same day replaces that day's bundle, so the bundle on disk is always
@@ -281,7 +296,7 @@ attention, and the checks grouped by criterion, ready to attach to an evidence r
 ```markdown
 # SOC 2 evidence: account 123456789012
 
-Collected 2026-11-24 08:30 UTC: 8 of 10 checks passed.
+Collected 2026-11-24 08:30 UTC: 9 of 11 checks passed.
 
 | Status | Check | Criteria | Result |
 |--------|-------|----------|--------|
@@ -356,7 +371,8 @@ soc2-evidence-collector/
 │       ├── cloudtrail.py    # cloudtrail-enabled
 │       ├── s3.py            # s3-encryption-public-access
 │       ├── regional.py      # guardduty-enabled, config-recording, ebs-default-encryption
-│       └── data_protection.py  # kms-key-rotation, rds-encryption-backups
+│       ├── data_protection.py  # kms-key-rotation, rds-encryption-backups
+│       └── securityhub.py   # securityhub-standards
 ├── tests/                   # pytest + moto
 └── pyproject.toml
 ```
@@ -398,7 +414,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the full checklist.
 
 Planned work, roughly in order:
 
-- [ ] Security Hub standards status
 - [ ] Multi-account collection via AWS Organizations and `AssumeRole`
 - [ ] SHA-256 manifest for evidence integrity
 - [ ] Upload bundles to S3, with optional Object Lock
@@ -406,6 +421,7 @@ Planned work, roughly in order:
 - [ ] Config file for control mapping overrides
 - [ ] Scheduled Lambda deployment example
 - [ ] IAM password policy check
+- [ ] Failed Security Hub controls per standard, with counts by severity
 - [ ] CloudWatch alarms for root sign-in and IAM policy changes
 - [ ] IAM access review export (users, roles, last used)
 - [ ] Drift report comparing two bundles

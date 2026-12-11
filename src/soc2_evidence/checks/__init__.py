@@ -1,4 +1,12 @@
-from soc2_evidence.checks import cloudtrail, credentials, data_protection, iam, regional, s3
+from soc2_evidence.checks import (
+    cloudtrail,
+    credentials,
+    data_protection,
+    iam,
+    regional,
+    s3,
+    securityhub,
+)
 
 ALL_CHECKS = {
     iam.CHECK_ID: iam.console_users_have_mfa,
@@ -11,6 +19,7 @@ ALL_CHECKS = {
     regional.EBS_CHECK_ID: regional.ebs_default_encryption,
     data_protection.KMS_CHECK_ID: data_protection.kms_key_rotation,
     data_protection.RDS_CHECK_ID: data_protection.rds_encryption_backups,
+    securityhub.CHECK_ID: securityhub.securityhub_standards,
 }
 
 __all__ = ["ALL_CHECKS"]
