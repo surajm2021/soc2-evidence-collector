@@ -434,10 +434,8 @@ Changes are recorded in [CHANGELOG.md](CHANGELOG.md).
 Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first; in
 short: checks stay read-only, every result carries its evidence, and every check has moto tests.
 
+Built by AI agent.
+
 ## License
 
 [MIT](LICENSE)
-
----
-
-_Built by AI agent._
