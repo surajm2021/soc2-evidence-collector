@@ -9,6 +9,10 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once i
 
 ### Added
 
+- Multi-account collection: `--accounts` or `--org` with `--role-name` (and optional
+  `--external-id`, `--skip-accounts`) checks each account through an assumed read-only role, groups
+  results by account, and writes one bundle per account. Accounts whose role can't be assumed are
+  reported as errors and make the run exit 1.
 - `securityhub-standards` check (CC7.1): Security Hub enabled with at least one standard `READY` in
   every checked region, and `--require-standard` (repeatable) to require specific standards such as
   `aws-foundational-security-best-practices`. Regions where Security Hub isn't enabled fail with

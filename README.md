@@ -43,6 +43,7 @@ PASS   securityhub-standards        CC7.1        Security Hub standards on in al
 - [Installation](#installation)
 - [IAM permissions](#iam-permissions)
 - [Usage](#usage)
+- [Multiple accounts](#multiple-accounts)
 - [Evidence bundles](#evidence-bundles)
 - [Running it for an audit period](#running-it-for-an-audit-period)
 - [Project layout](#project-layout)
@@ -62,6 +63,8 @@ PASS   securityhub-standards        CC7.1        Security Hub standards on in al
   and a human-readable `summary.md` with a pass/fail table and a section per criterion.
 - **Multi-region**: regional checks run in the home region, a list of regions, or every enabled
   region. A region that can't be queried counts as failing, with the error kept as evidence.
+- **Multi-account**: check a list of accounts or every account in an AWS Organization through a
+  read-only role, with one evidence bundle per account.
 - **Pipeline-friendly**: `run` exits non-zero when anything fails; `collect --strict` does the same.
   `--json` prints machine-readable results.
 - **Fault-isolated**: one check failing with an exception is reported as `ERROR` and doesn't hide
@@ -222,6 +225,11 @@ Two commands share the same options:
 | `--json` | | `run` only: print raw results as JSON |
 | `--out` | `evidence` | `collect` only: output directory |
 | `--strict` | | `collect` only: exit 1 if any check is not PASS |
+| `--accounts` | | Comma-separated account IDs to check (see [Multiple accounts](#multiple-accounts)) |
+| `--org` | | Check every `ACTIVE` account in the AWS Organization |
+| `--role-name` | | Role to assume in each account; required with `--accounts` or `--org` |
+| `--external-id` | | External ID the role's trust policy requires, if any |
+| `--skip-accounts` | | Comma-separated account IDs to leave out |
 
 ### Examples
 
@@ -247,6 +255,75 @@ soc2-evidence run --all-regions --json \
 # write this month's evidence for the account
 soc2-evidence collect --profile audit --all-regions --out evidence/
 ```
+
+## Multiple accounts
+
+SOC 2 scope usually covers every production account, not just one. `--org` checks every `ACTIVE`
+account in the AWS Organization, and `--accounts` checks a list you choose; both reach each account
+by assuming a read-only role:
+
+```bash
+# from the management account (or a delegated administrator for AWS Organizations)
+soc2-evidence collect --org --role-name SOC2EvidenceReadOnly --all-regions --out evidence/
+
+# a fixed set of accounts, with an external ID
+soc2-evidence run --accounts 111111111111,222222222222 \
+  --role-name SOC2EvidenceReadOnly --external-id soc2-2026
+
+# everything except the sandbox accounts
+soc2-evidence run --org --role-name SOC2EvidenceReadOnly --skip-accounts 333333333333
+```
+
+Output groups the results by account, and `collect` writes the usual bundle under each account's
+ID:
+
+```text
+== 210987654321 (prod)
+FAIL   iam-console-mfa              CC6.1        1 of 4 console users have no MFA device
+...
+evidence written to evidence/210987654321/2026-12-17
+
+== 345678901234 (staging)
+ERROR  could not assume SOC2EvidenceReadOnly: An error occurred (AccessDenied) when calling the AssumeRole operation: ...
+
+3 accounts: 1 fully passed, 2 need attention
+```
+
+### The audit role
+
+Deploy the same read-only role to every member account, for example with a CloudFormation StackSet
+that targets the organization. Attach the read-only policy from [IAM permissions](#iam-permissions)
+and trust the account you run the collector from:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": { "AWS": "arn:aws:iam::123456789012:role/soc2-collector" },
+      "Action": "sts:AssumeRole",
+      "Condition": { "StringEquals": { "sts:ExternalId": "soc2-2026" } }
+    }
+  ]
+}
+```
+
+The identity running the collector additionally needs `sts:AssumeRole` on
+`arn:aws:iam::*:role/SOC2EvidenceReadOnly` and, for `--org`, `organizations:ListAccounts`.
+
+### How accounts are handled
+
+- **Your own account** is checked with your own credentials, since the audit role usually isn't
+  deployed to the management account itself.
+- **An account whose role can't be assumed** is reported as an error, with the reason, and the run
+  carries on with the others. Missing evidence is never silent: any such error makes the exit
+  status `1`, for `collect` too, even without `--strict`.
+- **Suspended or closing accounts** are left out of `--org`.
+- **Regions** are worked out per account with `--all-regions`, since accounts can opt into
+  different regions.
+- **`--json`** with several accounts prints a list of `{account_id, account_name, results}` (or
+  `error`) objects, one per account. Single-account output is unchanged.
 
 ## Evidence bundles
 
@@ -345,7 +422,7 @@ jobs:
           role-to-assume: arn:aws:iam::123456789012:role/soc2-evidence-readonly
           aws-region: us-east-1
       - run: pip install git+https://github.com/surajm2021/soc2-evidence-collector.git
-      - run: soc2-evidence collect --all-regions --out evidence/
+      - run: soc2-evidence collect --org --role-name SOC2EvidenceReadOnly --all-regions --out evidence/
       - uses: actions/upload-artifact@v4
         with:
           name: soc2-evidence-${{ github.run_id }}
@@ -362,6 +439,7 @@ can't be altered after collection; built-in upload is on the [roadmap](#roadmap)
 soc2-evidence-collector/
 ├── src/soc2_evidence/
 │   ├── cli.py               # run and collect commands, options, exit codes
+│   ├── accounts.py          # account lists, Organizations, AssumeRole sessions
 │   ├── models.py            # Status, CheckResult, Context
 │   ├── bundle.py            # evidence bundle and summary.md
 │   └── checks/
@@ -404,8 +482,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the full checklist.
 
 ## Limitations
 
-- **One account per run.** Run it once per account (or per role) for now; Organizations-wide
-  collection is planned.
 - **Configuration evidence only.** The tool shows that controls are configured. It doesn't prove
   that people followed processes, such as access reviews or incident response.
 - **Not an audit opinion.** Results support an audit; they don't replace one.
@@ -414,7 +490,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the full checklist.
 
 Planned work, roughly in order:
 
-- [ ] Multi-account collection via AWS Organizations and `AssumeRole`
 - [ ] SHA-256 manifest for evidence integrity
 - [ ] Upload bundles to S3, with optional Object Lock
 - [ ] HTML report
@@ -425,6 +500,7 @@ Planned work, roughly in order:
 - [ ] CloudWatch alarms for root sign-in and IAM policy changes
 - [ ] IAM access review export (users, roles, last used)
 - [ ] Drift report comparing two bundles
+- [ ] Organization-wide summary report across account bundles
 - [ ] Versioned releases
 
 Changes are recorded in [CHANGELOG.md](CHANGELOG.md).
