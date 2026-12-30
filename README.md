@@ -510,7 +510,7 @@ Changes are recorded in [CHANGELOG.md](CHANGELOG.md).
 Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first; in
 short: checks stay read-only, every result carries its evidence, and every check has moto tests.
 
-Built by AI agent.
+Idea, design and AWS testing by Suraj Shinare. The code was written with AI tools.
 
 ## License
 
